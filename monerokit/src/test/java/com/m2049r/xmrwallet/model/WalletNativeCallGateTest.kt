@@ -238,6 +238,66 @@ class WalletNativeCallGateTest {
         assertTrue(close.getOrFail())
     }
 
+    @Test
+    fun read_duringExclusiveRun_runsWithoutWaiting() {
+        val gate = WalletNativeCallGate()
+        val exclusiveEntered = CountDownLatch(1)
+        val releaseExclusive = CountDownLatch(1)
+        val exclusive = executor.submit {
+            gate.runExclusive {
+                exclusiveEntered.countDown()
+                releaseExclusive.await()
+            }
+        }
+        assertTrue(exclusiveEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+
+        try {
+            assertEquals(READ_RESULT, executor.submit<Long> { gate.read { READ_RESULT } }.getOrFail())
+        } finally {
+            releaseExclusive.countDown()
+        }
+        exclusive.getOrFail()
+    }
+
+    @Test
+    fun close_exclusiveRunQueuedBehindRunningOne_isRejectedWithoutRunning() {
+        val gate = WalletNativeCallGate()
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val first = executor.submit {
+            gate.runExclusive {
+                firstEntered.countDown()
+                releaseFirst.await()
+            }
+        }
+        assertTrue(firstEntered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+
+        val queuedThread = AtomicReference<Thread>()
+        val queuedRan = AtomicBoolean()
+        val queued = executor.submit {
+            queuedThread.set(Thread.currentThread())
+            gate.runExclusive { queuedRan.set(true) }
+        }
+        val closeActionStarted = CountDownLatch(1)
+        try {
+            assertTrue(awaitBlocked(queuedThread))
+            val close = executor.submit<Boolean> {
+                gate.close {
+                    closeActionStarted.countDown()
+                    true
+                }
+            }
+            assertTrue(awaitRejectedRead(gate, closeActionStarted))
+            releaseFirst.countDown()
+            assertTrue(close.getOrFail())
+        } finally {
+            releaseFirst.countDown()
+        }
+        first.getOrFail()
+        queued.getOrFail()
+        assertFalse(queuedRan.get())
+    }
+
     private fun awaitRejectedRead(gate: WalletNativeCallGate, closeActionStarted: CountDownLatch): Boolean {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
         while (System.nanoTime() < deadline && closeActionStarted.count > 0) {
@@ -264,4 +324,15 @@ class WalletNativeCallGateTest {
         const val TIMEOUT_SECONDS = 5L
     }
 
+}
+
+/** True once [thread] is set and parked, i.e. blocked waiting for something. */
+internal fun awaitBlocked(thread: AtomicReference<Thread>, timeoutSeconds: Long = 5): Boolean {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+    while (System.nanoTime() < deadline) {
+        val state = thread.get()?.state
+        if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) return true
+        Thread.yield()
+    }
+    return false
 }

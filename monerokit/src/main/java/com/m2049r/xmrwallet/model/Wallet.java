@@ -31,7 +31,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 
 import com.piratecash.monero.log.MoneroLog;
 import com.piratecash.monero.MoneroNative;
@@ -537,8 +536,8 @@ public class Wallet {
 
     private native long getHistoryJ();
 
-    <T> T readNative(Supplier<T> action, T rejected) {
-        return nativeCallGate.read(action, rejected);
+    void refreshNativeExclusive(Runnable action) {
+        nativeCallGate.runExclusive(action);
     }
 
     public void refreshHistory() {

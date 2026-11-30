@@ -1,5 +1,6 @@
 package com.m2049r.xmrwallet.model;
 
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -8,6 +9,7 @@ final class WalletNativeCallGate {
     private int activeReads;
     private boolean closed;
     private boolean closing;
+    private final ReentrantLock exclusive = new ReentrantLock();
 
     long read(LongSupplier action) {
         if (!enter()) return 0;
@@ -24,6 +26,19 @@ final class WalletNativeCallGate {
             return action.get();
         } finally {
             exit();
+        }
+    }
+
+    // Locked before enter(): a queued run is not an active read, so close() waits only for the running one.
+    void runExclusive(Runnable action) {
+        exclusive.lock();
+        try {
+            read(() -> {
+                action.run();
+                return null;
+            }, null);
+        } finally {
+            exclusive.unlock();
         }
     }
 

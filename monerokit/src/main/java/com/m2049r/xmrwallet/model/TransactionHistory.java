@@ -70,11 +70,11 @@ public class TransactionHistory {
         return transactions;
     }
 
-    private List<TransactionInfo> transactions = new ArrayList<>();
+    private volatile List<TransactionInfo> transactions = new ArrayList<>();
 
     // A refresh refused by a closing wallet keeps the list it already had.
     public void refreshWithNotes(Wallet wallet) {
-        transactions = wallet.readNative(() -> withNotes(refreshJ(accountIndex), wallet), transactions);
+        wallet.refreshNativeExclusive(() -> transactions = withNotes(refreshJ(accountIndex), wallet));
     }
 
     private native List<TransactionInfo> refreshJ(int accountIndex);
