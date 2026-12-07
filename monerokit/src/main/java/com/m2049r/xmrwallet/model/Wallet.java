@@ -298,15 +298,18 @@ public class Wallet {
         String proxy = MoneroProxy.current();
         // Manager daemon RPCs (blockchainHeight etc.) must take the same route as wallet2.
         walletManager.setProxy(proxy);
-        // wallet_api moves a never-synced wallet's restore height to the daemon tip and exempts only
-        // Trezor; a Ledger wallet would then skip every payment received before that tip.
-        boolean keepsRestoreHeight = getDeviceType() == Device.Ledger;
-        long restoreHeight = keepsRestoreHeight ? getRestoreHeight() : 0;
-        boolean initialized = initJ(walletManager.getDaemonAddress(), upper_transaction_size_limit, walletManager.getDaemonUsername(), walletManager.getDaemonPassword(), proxy);
-        if (keepsRestoreHeight) {
-            setRestoreHeight(restoreHeight);
+        // wallet_api moves the restore height of a stored wallet with no scanned block up to the daemon tip,
+        // skipping every payment below it; a move down only scans more. Heights are uint64 natively.
+        long restoreHeight = getRestoreHeight();
+        try {
+            return initJ(walletManager.getDaemonAddress(), upper_transaction_size_limit, walletManager.getDaemonUsername(), walletManager.getDaemonPassword(), proxy);
+        } finally {
+            long movedTo = getRestoreHeight();
+            if (Long.compareUnsigned(movedTo, restoreHeight) > 0) {
+                MoneroLog.w(TAG, "init moved the restore height from %d to %d; put back", restoreHeight, movedTo);
+                setRestoreHeight(restoreHeight);
+            }
         }
-        return initialized;
     }
 
     private native boolean initJ(String daemon_address, long upper_transaction_size_limit, String daemon_username, String daemon_password, String proxy);
