@@ -585,7 +585,10 @@ class MoneroWalletService(private val walletRoot: File) {
         return pendingTransaction
     }
 
-    fun sendTransaction(notes: String?): String {
+    fun sendTransaction(notes: String?): String = sendTransactionIds(notes).first()
+
+    /** Commits the prepared transaction; a sweep can be split into several, so every txid is returned. */
+    fun sendTransactionIds(notes: String?): List<String> {
         val myWallet = wallet ?: throw IllegalStateException("Wallet not initialized")
         MoneroLog.d(TAG, "SEND TX for wallet: %s", myWallet.name)
         val pendingTransaction = requireNotNull(myWallet.pendingTransaction) {
@@ -596,8 +599,8 @@ class MoneroWalletService(private val walletRoot: File) {
             myWallet.disposePendingTransaction()
             throw IllegalStateException("PendingTransaction failed: $error")
         }
-        val txid = pendingTransaction.getFirstTxId()
-        if (txid == null) {
+        val txids = pendingTransaction.getTxIdsJ()?.filterNotNull().orEmpty()
+        if (txids.isEmpty()) {
             myWallet.disposePendingTransaction()
             throw IllegalStateException("Transaction has no txid")
         }
@@ -611,7 +614,7 @@ class MoneroWalletService(private val walletRoot: File) {
 
         myWallet.disposePendingTransaction()
         if (!notes.isNullOrEmpty()) {
-            myWallet.setUserNote(txid, notes)
+            myWallet.setUserNote(txids.first(), notes)
         }
         val rc = myWallet.store()
         MoneroLog.d(TAG, "wallet stored: %s with rc=%b", myWallet.getName(), rc)
@@ -619,7 +622,7 @@ class MoneroWalletService(private val walletRoot: File) {
             MoneroLog.w(TAG, "Wallet store failed: %s", myWallet.status.errorString)
         }
         listener?.updated = true
-        return txid
+        return txids
     }
 
     private fun loadWallet(
