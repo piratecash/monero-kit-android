@@ -1,6 +1,7 @@
 package com.m2049r.xmrwallet.model
 
 import com.m2049r.xmrwallet.data.Node
+import com.piratecash.monero.FakeDaemon
 import com.piratecash.monero.closedLocalPort
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,6 +96,22 @@ class WalletDesktopNativeTest {
         assertTrue(wallet.history.all.isEmpty())
     }
 
+    @Test
+    fun init_walletStoredBeforeFirstBlock_keepsRestoreHeight() {
+        assertEquals(LOWER_HEIGHT, restoreHeightAfterReopen(LOWER_HEIGHT, daemonHeight = HIGHER_HEIGHT))
+    }
+
+    @Test
+    fun init_restoreHeightAboveDaemonTip_followsDaemonTip() {
+        assertEquals(LOWER_HEIGHT, restoreHeightAfterReopen(HIGHER_HEIGHT, daemonHeight = LOWER_HEIGHT))
+    }
+
+    // Native reads -2 as a uint64 far above any tip, so the daemon's correction down to its tip is kept.
+    @Test
+    fun init_negativeRestoreHeight_followsDaemonTip() {
+        assertEquals(HIGHER_HEIGHT, restoreHeightAfterReopen(-2, daemonHeight = HIGHER_HEIGHT))
+    }
+
     private fun walletFile(name: String) = File(temp.root, name)
 
     private fun createWallet(path: File): Wallet =
@@ -102,8 +119,35 @@ class WalletDesktopNativeTest {
             assertTrue(it.status.toString(), it.status.isOk)
         }
 
+    /** Restores as the app does, stores the wallet before its first block, reopens it and returns its height. */
+    private fun restoreHeightAfterReopen(restoreHeight: Long, daemonHeight: Long): Long {
+        val path = walletFile("restored")
+        val original = createWallet(walletFile("original"))
+        val seed = original.getSeed("")
+        assertTrue(original.close())
+        assertTrue(walletManager.recoveryWallet(path, PASSWORD, seed, "", restoreHeight).close())
+        path.delete()
+
+        return FakeDaemon(daemonHeight).use { daemon ->
+            walletManager.setDaemon(Node.fromString(daemon.address))
+            val stored = walletManager.openWallet(path.absolutePath, PASSWORD)
+            assertTrue(stored.status.toString(), stored.init(0))
+            assertTrue(stored.store())
+            assertTrue(stored.close())
+            assertTrue(path.exists())
+
+            val reopened = walletManager.openWallet(path.absolutePath, PASSWORD)
+            assertTrue(reopened.status.toString(), reopened.init(0))
+            assertEquals(1L, reopened.blockChainHeight)
+            assertEquals(daemonHeight, reopened.daemonBlockChainHeight)
+            reopened.restoreHeight.also { reopened.close() }
+        }
+    }
+
     private companion object {
         const val PASSWORD = "native-test-password"
         const val STRESS_ROUNDS = 20
+        const val LOWER_HEIGHT = 3_000_000L
+        const val HIGHER_HEIGHT = 3_500_000L
     }
 }
