@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15, windows-2025]
+        os: [ubuntu-22.04, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     # Draft releases are visible only with write access.
     permissions:
