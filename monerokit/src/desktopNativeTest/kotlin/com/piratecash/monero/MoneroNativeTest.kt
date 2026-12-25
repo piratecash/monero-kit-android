@@ -12,6 +12,6 @@ class MoneroNativeTest {
 
         MoneroNative.load()
 
-        assertEquals("0.18.3.4", WalletManager.moneroVersion().substringBefore('-'))
+        assertEquals("0.18.5.5", WalletManager.moneroVersion().substringBefore('-'))
     }
 }

@@ -992,6 +992,15 @@ Java_com_m2049r_xmrwallet_model_WalletManager_createWalletJ(JNIEnv *env, jobject
     return reinterpret_cast<jlong>(wallet);
 }
 
+static std::atomic<bool> g_allow_mismatched_daemon_version{false};
+
+JNIEXPORT void JNICALL
+Java_com_m2049r_xmrwallet_model_WalletManager_allowMismatchedDaemonVersion(JNIEnv *env,
+                                                                           jobject instance,
+                                                                           jboolean allow) {
+    g_allow_mismatched_daemon_version = allow;
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_m2049r_xmrwallet_model_WalletManager_openWalletJ(JNIEnv *env, jobject instance,
                                                           jstring path, jstring password,
@@ -1025,6 +1034,7 @@ Java_com_m2049r_xmrwallet_model_WalletManager_openWalletJ(JNIEnv *env, jobject i
                     path_value,
                     password_value,
                     static_cast<Monero::NetworkType>(networkType));
+            if (g_allow_mismatched_daemon_version) wallet->allowMismatchedDaemonVersion(true);
             if (uses_external_signer) {
                 monero_external_signer_validate_generation(signer_generation);
             }
@@ -1189,14 +1199,19 @@ Java_com_m2049r_xmrwallet_model_WalletManager_verifyWalletPassword(JNIEnv *env, 
                                                                    jstring keys_file_name,
                                                                    jstring password,
                                                                    jboolean watch_only) {
-    const char *_keys_file_name = env->GetStringUTFChars(keys_file_name, nullptr);
-    const char *_password = env->GetStringUTFChars(password, nullptr);
-    bool passwordOk =
-            Monero::WalletManagerFactory::getWalletManager()->verifyWalletPassword(
-                    std::string(_keys_file_name), std::string(_password), watch_only);
-    env->ReleaseStringUTFChars(keys_file_name, _keys_file_name);
-    env->ReleaseStringUTFChars(password, _password);
-    return static_cast<jboolean>(passwordOk);
+    ScopedUtfChars keys_path(env, keys_file_name);
+    ScopedUtfChars wallet_password(env, password);
+    if (!keys_path.valid() || !wallet_password.valid()) return JNI_FALSE;
+    try {
+        return static_cast<jboolean>(
+                Monero::WalletManagerFactory::getWalletManager()->verifyWalletPassword(
+                        keys_path.string(), wallet_password.string(), watch_only));
+    } catch (const std::exception &e) {
+        LOGE("verifyWalletPassword: caught exception: %s", e.what());
+    } catch (...) {
+        LOGE("verifyWalletPassword: caught unknown exception");
+    }
+    return JNI_FALSE;
 }
 
 //virtual int queryWalletHardware(const std::string &keys_file_name, const std::string &password) const = 0;
@@ -1204,17 +1219,21 @@ JNIEXPORT jint JNICALL
 Java_com_m2049r_xmrwallet_model_WalletManager_queryWalletDeviceJ(JNIEnv *env, jobject instance,
                                                                  jstring keys_file_name,
                                                                  jstring password) {
-    const char *_keys_file_name = env->GetStringUTFChars(keys_file_name, nullptr);
-    const char *_password = env->GetStringUTFChars(password, nullptr);
-    Monero::Wallet::Device device_type;
-    bool ok = Monero::WalletManagerFactory::getWalletManager()->
-            queryWalletDevice(device_type, std::string(_keys_file_name), std::string(_password));
-    env->ReleaseStringUTFChars(keys_file_name, _keys_file_name);
-    env->ReleaseStringUTFChars(password, _password);
-    if (ok)
-        return static_cast<jint>(device_type);
-    else
-        return -1;
+    ScopedUtfChars keys_path(env, keys_file_name);
+    ScopedUtfChars wallet_password(env, password);
+    if (!keys_path.valid() || !wallet_password.valid()) return -1;
+    try {
+        Monero::Wallet::Device device_type;
+        if (Monero::WalletManagerFactory::getWalletManager()->queryWalletDevice(
+                device_type, keys_path.string(), wallet_password.string())) {
+            return static_cast<jint>(device_type);
+        }
+    } catch (const std::exception &e) {
+        LOGE("queryWalletDeviceJ: caught exception: %s", e.what());
+    } catch (...) {
+        LOGE("queryWalletDeviceJ: caught unknown exception");
+    }
+    return -1;
 }
 
 JNIEXPORT jobject JNICALL

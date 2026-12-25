@@ -30,7 +30,10 @@ import com.m2049r.xmrwallet.offline.SignedMoneroTransactionEnvelope
 import com.m2049r.xmrwallet.offline.SignedRawMoneroTransaction
 import com.m2049r.xmrwallet.util.Helper
 import com.piratecash.monero.log.MoneroLog
+import com.piratecash.monero.signer.HardwareWalletErrorCode
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
 
 private const val TAG = "MoneroKit:Service"
 
@@ -692,7 +695,7 @@ class MoneroWalletService(private val walletRoot: File) {
                     closeOwnedWallet(wallet)
                 }
                 if (closeOnFailure && walletStatus.status == Wallet.StatusEnum.Status_Critical) {
-                    throw WalletCorruptedException(walletStatus.errorString)
+                    throw openFailure(walletStatus)
                 }
                 // A paused caller owns this failed wallet and must receive the
                 // status captured before loadWallet() can call init().
@@ -701,8 +704,19 @@ class MoneroWalletService(private val walletRoot: File) {
                 // TODO tell the activity this failed
                 // this crashes in MyWalletListener(Wallet aWallet) as wallet == null
             }
+        } else if (closeOnFailure && !Files.notExists(Paths.get("$path.keys"))) {
+            throw WalletOpenException("The wallet keys file cannot be accessed")
         }
         return wallet
+    }
+
+    private fun openFailure(status: Wallet.Status): RuntimeException {
+        val damaged = when (status.hardwareWalletError) {
+            // The app keeps the password itself, so a wrong one means damaged bytes in the keys file.
+            HardwareWalletErrorCode.FileCorrupted, HardwareWalletErrorCode.InvalidWalletPassword -> true
+            else -> status.errorString?.contains("std::bad_alloc") == true
+        }
+        return if (damaged) WalletCorruptedException(status.errorString) else WalletOpenException(status.errorString)
     }
 
     companion object {
