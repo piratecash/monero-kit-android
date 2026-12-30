@@ -31,6 +31,7 @@ import com.m2049r.xmrwallet.offline.SignedRawMoneroTransaction
 import com.m2049r.xmrwallet.util.Helper
 import com.piratecash.monero.log.MoneroLog
 import com.piratecash.monero.signer.HardwareWalletErrorCode
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -590,7 +591,11 @@ class MoneroWalletService(private val walletRoot: File) {
 
     fun sendTransaction(notes: String?): String = sendTransactionIds(notes).first()
 
-    /** Commits the prepared transaction; a sweep can be split into several, so every txid is returned. */
+    /**
+     * Commits the prepared transaction; a sweep can be split into several, so every txid is returned.
+     *
+     * @throws MoneroBroadcastUnconfirmedException when the daemon may have it, although it did not confirm that.
+     */
     fun sendTransactionIds(notes: String?): List<String> {
         val myWallet = wallet ?: throw IllegalStateException("Wallet not initialized")
         MoneroLog.d(TAG, "SEND TX for wallet: %s", myWallet.name)
@@ -608,14 +613,11 @@ class MoneroWalletService(private val walletRoot: File) {
             throw IllegalStateException("Transaction has no txid")
         }
 
-        val success = pendingTransaction.commit("", true)
-        if (!success) {
-            val error = pendingTransaction.getErrorString()
+        try {
+            if (!pendingTransaction.commit("", true)) checkFailedCommit(txids, pendingTransaction)
+        } finally {
             myWallet.disposePendingTransaction()
-            throw IllegalStateException("Transaction commit failed: $error")
         }
-
-        myWallet.disposePendingTransaction()
         if (!notes.isNullOrEmpty()) {
             myWallet.setUserNote(txids.first(), notes)
         }
@@ -626,6 +628,15 @@ class MoneroWalletService(private val walletRoot: File) {
         }
         listener?.updated = true
         return txids
+    }
+
+    private fun checkFailedCommit(txids: List<String>, pendingTransaction: PendingTransaction) = runBlocking {
+        ensureDelivered(
+            parts = txids,
+            left = pendingTransaction.getTxIdsJ()?.filterNotNull() ?: txids,
+            error = pendingTransaction.getErrorString(),
+            isKnown = { it in DaemonTransactionChecker.knownTransactions(listOf(it)) },
+        )
     }
 
     private fun loadWallet(

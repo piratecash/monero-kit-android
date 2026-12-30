@@ -170,6 +170,7 @@ kotlin {
                 implementation(libs.junit)
                 implementation(libs.mockk)
                 implementation(libs.okhttp.mockwebserver)
+                implementation(libs.kotlinx.coroutines.test)
                 // Real org.json implementation: the Android SDK stub used by default in JVM
                 // unit tests throws on every call.
                 implementation(libs.json)
