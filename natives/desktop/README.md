@@ -30,7 +30,12 @@ Steps, per target:
    (the transport is the plain C `monero_external_signer_*` ABI). Path `Trezor:android` and
    `TREZOR_ANDROID_COLD_ONLY` stay as they are: both are part of the wallet files' behaviour.
    `patches/ledger-tx-lock.patch`: a Ledger lost mid-transaction no longer keeps the device locked.
-   The monero tree carries it too (the Android libraries need it), so a patch already applied is skipped.
+   `patches/ring-size-16.patch` (monero 42b4437fc, PR #11659): once the wallet's own chain reached
+   fork 16, rings have 16 members whatever forks the node reports.
+   `patches/output-indices.patch` (monero 274b56ae9 and c2edda1ea, PR #11912): a reply with a wrong
+   number of output indices is refused before any of its blocks is recorded.
+   The monero tree carries these three too (the Android libraries need them), so a patch already
+   applied is skipped.
 3. `contrib/depends` builds boost, openssl, unbound, sodium, protobuf, ... for the host.
 4. monero `wallet_api` with the Android flags (`MONERUJO`, Trezor with the external-signer
    transport, `STATIC`, `Release`) — the archives are collected in `<target>/out`.

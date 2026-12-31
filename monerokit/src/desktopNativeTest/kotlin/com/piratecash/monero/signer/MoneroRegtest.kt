@@ -3,6 +3,7 @@ package com.piratecash.monero.signer
 import com.m2049r.xmrwallet.data.Node
 import com.m2049r.xmrwallet.model.WalletManager
 import com.piratecash.monero.MoneroNative
+import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -93,6 +94,31 @@ internal class MoneroRegtest private constructor(private val url: URI) {
         private const val BURN_ADDRESS =
             "43Mdu3DMh2nCq7RSNkYnyrQzCfNXFHFC751S8pywC6Ko5q3yxBVyP8xRh6u62c26chjPpzLkiiWSwDvovyk3UmNtCSwJNrq"
     }
+}
+
+/** An HTTP relay in front of [target] that passes every reply through [rewrite], given the path of its request. */
+internal class RewritingRelay(
+    private val target: InetSocketAddress,
+    private val rewrite: (path: String, reply: ByteArray) -> ByteArray,
+) : AutoCloseable {
+    private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        createContext("/") { exchange ->
+            val path = exchange.requestURI.path
+            val request = HttpRequest.newBuilder(URI("http://${target.hostString}:${target.port}$path"))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(exchange.requestBody.readBytes()))
+                .build()
+            val reply = http.send(request, HttpResponse.BodyHandlers.ofByteArray())
+            val body = rewrite(path, reply.body())
+            exchange.sendResponseHeaders(reply.statusCode(), body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        start()
+    }
+
+    val address: InetSocketAddress get() = server.address
+
+    override fun close() = server.stop(0)
 }
 
 /** A TCP relay in front of [target] that can go silent with its connections open or drop one of them. */
