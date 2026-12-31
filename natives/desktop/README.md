@@ -2,10 +2,10 @@
 
 `libmonerujo` for the desktop JVM target: `linux-x64`, `windows-x64`, `macos-arm64`.
 It is the same JNI layer as on Android (`monerokit/src/main/cpp`, `monerokit/CMakeLists.txt`)
-linked against monero 0.18.3.4 with the patches the Android libraries carry.
+linked against monero 0.18.5.5 with the patches the Android libraries carry.
 
 The monero sources are not in this repository: they are the local tree
-`~/Work/xmrwallet/external-libs/monero` with uncommitted Trezor patches. Building therefore
+`~/Work/xmrwallet/external-libs/monero`, branch `pcash-0.18.5.5`. Building therefore
 happens on a machine that has that tree; consumers (JitPack, CI) download the result.
 
 ## Build
@@ -16,7 +16,7 @@ natives/desktop/build.sh linux-x64     # Docker (ubuntu 20.04, amd64), glibc >= 
 natives/desktop/build.sh macos-arm64   # Docker cross-build (depends clang + SDK), ad-hoc codesign on the Mac
 ```
 
-The macOS build runs on an Apple Silicon Mac with Docker and JDK 21 (its `jni.h`): boost 1.64 from
+The macOS build runs on an Apple Silicon Mac with Docker and JDK 21 (its `jni.h`): boost from
 depends does not build with current Xcode, so it is cross-built the way monero's own CI does.
 
 Environment: `MONERO_SRC` (monero tree, read-only), `MONERO_DESKTOP_BUILD`
@@ -29,10 +29,13 @@ Steps, per target:
 2. `patches/trezor-desktop-transport.patch` lets `TREZOR_ANDROID_TRANSPORT` build outside Android
    (the transport is the plain C `monero_external_signer_*` ABI). Path `Trezor:android` and
    `TREZOR_ANDROID_COLD_ONLY` stay as they are: both are part of the wallet files' behaviour.
-   `patches/boost-1.64-optional.patch`: boost 1.64 in depends lacks `optional::has_value()`
-   (Android builds with boost 1.70).
    `patches/ledger-tx-lock.patch`: a Ledger lost mid-transaction no longer keeps the device locked.
-   The monero tree carries it too (the Android libraries need it), so a patch already applied is skipped.
+   `patches/ring-size-16.patch` (monero 42b4437fc, PR #11659): once the wallet's own chain reached
+   fork 16, rings have 16 members whatever forks the node reports.
+   `patches/output-indices.patch` (monero 274b56ae9 and c2edda1ea, PR #11912): a reply with a wrong
+   number of output indices is refused before any of its blocks is recorded.
+   The monero tree carries these three too (the Android libraries need them), so a patch already
+   applied is skipped.
 3. `contrib/depends` builds boost, openssl, unbound, sodium, protobuf, ... for the host.
 4. monero `wallet_api` with the Android flags (`MONERUJO`, Trezor with the external-signer
    transport, `STATIC`, `Release`) — the archives are collected in `<target>/out`.

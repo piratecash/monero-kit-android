@@ -19,6 +19,7 @@ package com.m2049r.xmrwallet.model;
 import static com.m2049r.xmrwallet.model.NetworkType.NetworkType_Mainnet;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.google.common.net.HostAndPort;
 import com.m2049r.xmrwallet.data.Node;
@@ -144,6 +145,10 @@ public class WalletManager {
 
     private native long openWalletJ(String path, String password, int networkType);
 
+    /** Regtest has other fork heights, and wallet2 refuses such a node. Applies to wallets opened afterwards. */
+    @VisibleForTesting
+    public native void allowMismatchedDaemonVersion(boolean allow);
+
     public Wallet recoveryWallet(File aFile, String password,
                                  String mnemonic, String offset,
                                  long restoreHeight) {
@@ -243,8 +248,9 @@ public class WalletManager {
     }
 
     public Wallet.Device queryWalletDevice(String keys_file_name, String password) {
-        int device = queryWalletDeviceJ(keys_file_name, password);
-        return Wallet.Device.values()[device + 1]; // mapping is monero+1=android
+        int index = queryWalletDeviceJ(keys_file_name, password) + 1; // mapping is monero+1=android
+        Wallet.Device[] devices = Wallet.Device.values();
+        return index >= 0 && index < devices.length ? devices[index] : Wallet.Device.Undefined;
     }
 
     private native int queryWalletDeviceJ(String keys_file_name, String password);

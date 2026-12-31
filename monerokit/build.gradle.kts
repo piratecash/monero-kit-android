@@ -170,6 +170,7 @@ kotlin {
                 implementation(libs.junit)
                 implementation(libs.mockk)
                 implementation(libs.okhttp.mockwebserver)
+                implementation(libs.kotlinx.coroutines.test)
                 // Real org.json implementation: the Android SDK stub used by default in JVM
                 // unit tests throws on every call.
                 implementation(libs.json)
@@ -190,6 +191,10 @@ val desktopNativeTest by tasks.registering(Test::class) {
     val compilation = kotlin.targets.getByName<KotlinJvmTarget>("desktop").compilations.getByName("nativeTest")
     testClassesDirs = compilation.output.classesDirs
     classpath = files(compilation.output.allOutputs, compilation.runtimeDependencyFiles)
+    // They decide which tests are skipped.
+    listOf("SPECULOS_APDU_PORT", "SPECULOS_API_URL", "MONERO_REGTEST_URL", "MONERO_REGTEST_LONG").forEach {
+        inputs.property(it, providers.environmentVariable(it).orElse(""))
+    }
     // A hung native call fails the task instead of wedging the build.
     timeout.set(Duration.ofMinutes(20))
     testLogging {

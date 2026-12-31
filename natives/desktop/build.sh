@@ -14,7 +14,7 @@ target_config() {
     case $1 in
         linux-x64) HOST=x86_64-linux-gnu LIB=libmonerujo.so ;;
         windows-x64) HOST=x86_64-w64-mingw32 LIB=monerujo.dll ;;
-        # cross-built like monero's own CI: boost 1.64 does not build with current Xcode
+        # cross-built like monero's own CI: its boost does not build with current Xcode
         macos-arm64) HOST=aarch64-apple-darwin11 LIB=libmonerujo.dylib ;;
         *) echo "usage: $0 <linux-x64|windows-x64|macos-arm64>" >&2; exit 2 ;;
     esac

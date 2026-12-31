@@ -1,0 +1,55 @@
+diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
+index 52f5ef87c..80582eaa1 100644
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -9081,8 +9081,29 @@ int wallet2::get_fee_algorithm()
+   return 0;
+ }
+ //------------------------------------------------------------------------------------------------------------------------------
++bool wallet2::locally_requires_ring_size_16() const
++{
++  const hardfork_t *forks;
++  size_t num_forks;
++  switch (m_nettype)
++  {
++    case MAINNET: forks = mainnet_hard_forks; num_forks = num_mainnet_hard_forks; break;
++    case TESTNET: forks = testnet_hard_forks; num_forks = num_testnet_hard_forks; break;
++    case STAGENET: forks = stagenet_hard_forks; num_forks = num_stagenet_hard_forks; break;
++    default: return false;
++  }
++
++  // The 11-member grace period ends at the fork after HF_VERSION_MIN_MIXIN_15.
++  const auto *fork = std::find_if(forks, forks + num_forks, [](const hardfork_t &hf) {
++    return hf.version == HF_VERSION_MIN_MIXIN_15 + 1;
++  });
++  return fork != forks + num_forks && m_blockchain.size() >= fork->height;
++}
++//------------------------------------------------------------------------------------------------------------------------------
+ uint64_t wallet2::get_min_ring_size()
+ {
++  if (locally_requires_ring_size_16())
++    return 16;
+   if (use_fork_rules(HF_VERSION_MIN_MIXIN_15, 0))
+     return 16;
+   if (use_fork_rules(8, 10))
+@@ -9098,6 +9119,8 @@ uint64_t wallet2::get_min_ring_size()
+ //------------------------------------------------------------------------------------------------------------------------------
+ uint64_t wallet2::get_max_ring_size()
+ {
++  if (locally_requires_ring_size_16())
++    return 16;
+   if (use_fork_rules(HF_VERSION_MIN_MIXIN_15, 0))
+     return 16;
+   if (use_fork_rules(8, 10))
+diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
+index 505357094..88276266e 100644
+--- a/src/wallet/wallet2.h
++++ b/src/wallet/wallet2.h
+@@ -1714,6 +1714,7 @@ private:
+     uint64_t get_fee_quantization_mask();
+     uint64_t get_min_ring_size();
+     uint64_t get_max_ring_size();
++    bool locally_requires_ring_size_16() const;
+     uint64_t adjust_mixin(uint64_t mixin);
+ 
+     uint32_t adjust_priority(uint32_t priority);
